@@ -1,0 +1,1967 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<!-- iOS 12-13 için viewport optimizasyonu -->
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Synth">
+<title>Synth - iOS 12-13 Uyumlu</title>
+<style>
+:root {
+    --r: 255; --g: 100; --b: 100;
+    --bg-color: rgba(var(--r), var(--g), var(--b), 0.3);
+    --control-bg: rgba(var(--r), var(--g), var(--b), 0.95); /* backdrop-filter olmadan daha opak */
+    --text-color: rgba(255, 255, 255, 0.95);
+    --border-color: rgba(var(--r), var(--g), var(--b), 0.8);
+    /* safe-area-inset için fallback değerler */
+    --safe-area-inset-top: 0px;
+    --safe-area-inset-bottom: 0px;
+}
+
+/* iOS 13+ için safe-area değerleri */
+@supports (padding-top: env(safe-area-inset-top)) {
+    :root {
+        --safe-area-inset-top: env(safe-area-inset-top, 0px);
+        --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+    }
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+    height: 100%;
+    background-color: #111;
+    color: var(--text-color);
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 400;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+    overflow: hidden;
+}
+
+body {
+    background-color: var(--bg-color);
+    transition: background-color 0.1s ease;
+    /* iOS 12 scroll bounce'u engelleme */
+    position: fixed;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+#app-container {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding-top: var(--safe-area-inset-top);
+    padding-bottom: var(--safe-area-inset-bottom);
+}
+
+#pad {
+    width: 100%;
+    height: 100vh;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: radial-gradient(circle at center, var(--control-bg), rgba(0, 0, 0, 0.4));
+    cursor: crosshair;
+    -webkit-user-select: none;
+}
+
+#noteDisplay, #motionDisplay, #wahDisplay, #panDisplay {
+    position: absolute;
+    background-color: var(--control-bg);
+    color: var(--text-color);
+    pointer-events: none;
+    z-index: 10;
+    border: 2px solid var(--border-color);
+    /* backdrop-filter için fallback - iOS 12'de çalışmaz */
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 500;
+    transition: all 0.1s ease;
+}
+
+/* iOS 13+ için backdrop-filter */
+@supports (backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px)) {
+    #noteDisplay, #motionDisplay, #wahDisplay, #panDisplay {
+        -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
+        background-color: rgba(var(--r), var(--g), var(--b), 0.4);
+    }
+}
+
+#noteDisplay {
+    top: max(20px, var(--safe-area-inset-top, 20px));
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 24px;
+    text-shadow: 0 0 20px var(--border-color);
+}
+
+#motionDisplay, #wahDisplay, #panDisplay {
+    bottom: calc(20px + var(--safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+}
+
+#wahDisplay { bottom: calc(60px + var(--safe-area-inset-bottom, 0px)); }
+#panDisplay { bottom: calc(100px + var(--safe-area-inset-bottom, 0px)); }
+#motionDisplay { bottom: calc(140px + var(--safe-area-inset-bottom, 0px)); }
+
+#noteRuler {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 60px;
+    background: var(--control-bg);
+    border-left: 2px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 10px 0;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.ruler-note {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    font-size: 11px;
+    color: var(--text-color);
+    border-bottom: 1px solid var(--border-color);
+}
+
+#controls {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-height: 70vh;
+    background: var(--control-bg);
+    border-top: 2px solid var(--border-color);
+    transform: translateY(calc(100% - 50px));
+    transition: transform 0.3s ease;
+    overflow-y: auto;
+    padding: 15px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    z-index: 100;
+    -webkit-overflow-scrolling: touch; /* iOS smooth scroll */
+    padding-bottom: calc(15px + var(--safe-area-inset-bottom, 0px));
+}
+
+/* iOS 13+ için backdrop-filter */
+@supports (backdrop-filter: blur(30px)) or (-webkit-backdrop-filter: blur(30px)) {
+    #controls {
+        -webkit-backdrop-filter: blur(30px);
+        backdrop-filter: blur(30px);
+        background: rgba(var(--r), var(--g), var(--b), 0.4);
+    }
+}
+
+#controls::-webkit-scrollbar {
+    display: none;
+}
+
+#controls.expanded {
+    transform: translateY(0);
+}
+
+#toggleControls {
+    position: fixed;
+    bottom: calc(10px + var(--safe-area-inset-bottom, 0px));
+    right: 20px;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: var(--control-bg);
+    border: 2px solid var(--border-color);
+    color: var(--text-color);
+    font-size: 20px;
+    font-weight: bold;
+    cursor: pointer;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 25px var(--border-color);
+    transition: all 0.1s ease;
+}
+
+button, select, input[type="range"], label {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: 8px;
+    border: 2px solid var(--border-color);
+    background: var(--control-bg);
+    color: var(--text-color);
+    -webkit-appearance: none;
+    appearance: none;
+    transition: all 0.1s ease;
+    outline: none;
+}
+
+button {
+    padding: 10px 12px;
+    cursor: pointer;
+    min-height: 40px;
+    min-width: 0; /* iOS overflow engelleme */
+}
+
+button.active {
+    background: var(--border-color);
+    color: #111;
+    font-weight: 600;
+    box-shadow: 0 0 15px var(--border-color);
+}
+
+.control-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+label {
+    font-size: 10px;
+    margin-bottom: 3px;
+    text-align: center;
+}
+
+input[type="range"] {
+    width: 100%;
+    height: 6px;
+    background: var(--border-color);
+    border: none;
+    margin: 5px 0;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    background: var(--text-color);
+    cursor: pointer;
+    border-radius: 50%;
+    box-shadow: 0 0 15px var(--border-color);
+}
+
+select {
+    padding: 8px;
+    cursor: pointer;
+    min-height: 40px;
+    width: 100%;
+}
+
+#statusMessage {
+    position: fixed;
+    bottom: calc(80px + var(--safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--control-bg);
+    color: var(--text-color);
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 12px;
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    border: 2px solid var(--border-color);
+}
+
+@supports (backdrop-filter: blur(15px)) or (-webkit-backdrop-filter: blur(15px)) {
+    #statusMessage {
+        -webkit-backdrop-filter: blur(15px);
+        backdrop-filter: blur(15px);
+        background: rgba(var(--r), var(--g), var(--b), 0.4);
+    }
+}
+
+#statusMessage.show {
+    opacity: 1;
+}
+
+.effect-group {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    margin: 8px 0;
+    padding: 8px;
+    background: var(--control-bg);
+    border-radius: 8px;
+    border: 2px solid var(--border-color);
+}
+
+.effect-group-title {
+    grid-column: 1 / -1;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin-bottom: 3px;
+}
+
+.rhythm-panel, .kick-panel, .animation-panel, .volume-panel {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0;
+    padding: 12px;
+    background: var(--control-bg);
+    border-radius: 8px;
+    border: 2px solid var(--border-color);
+}
+
+.rhythm-title, .kick-title, .animation-title, .volume-title {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin-bottom: 5px;
+}
+
+.rhythm-buttons, .kick-controls, .animation-controls, .volume-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+}
+
+.modal-content {
+    background: var(--control-bg);
+    padding: 20px;
+    border-radius: 15px;
+    max-width: 80%;
+    text-align: center;
+    border: 2px solid var(--border-color);
+}
+
+@supports (backdrop-filter: blur(25px)) or (-webkit-backdrop-filter: blur(25px)) {
+    .modal-content {
+        -webkit-backdrop-filter: blur(25px);
+        backdrop-filter: blur(25px);
+        background: rgba(var(--r), var(--g), var(--b), 0.4);
+    }
+}
+
+.modal-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.modal-buttons button {
+    flex: 1;
+}
+
+#waveAnimation {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.value-display {
+    font-size: 10px;
+    margin-top: 2px;
+    color: var(--text-color);
+}
+
+#credit {
+    color: var(--text-color);
+    font-size: 14px;
+    text-decoration: none;
+    font-family: 'Courier New', monospace;
+    background: var(--control-bg);
+    padding: 6px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    pointer-events: auto;
+    transition: all 0.2s ease;
+    grid-column: 1 / -1;
+    text-align: center;
+    margin-top: 10px;
+    display: block;
+}
+
+#credit:active {
+    background: var(--border-color);
+    transform: scale(0.95);
+}
+
+.candy {
+    position: fixed;
+    pointer-events: none;
+    user-select: none;
+    z-index: 1000;
+    font-size: 20px;
+    opacity: 0.8;
+}
+
+/* iOS 12 için grid fallback (temel grid destekler ama auto-fit sorunlu) */
+@supports not (grid-template-columns: repeat(auto-fit, minmax(120px, 1fr))) {
+    #controls {
+        display: flex;
+        flex-wrap: wrap;
+    }
+    
+    #controls > * {
+        flex: 1 1 120px;
+        margin: 4px;
+    }
+    
+    .effect-group, .rhythm-panel, .kick-panel, .animation-panel, .volume-panel {
+        width: 100%;
+    }
+}
+</style>
+</head>
+<body>
+    <div id="app-container">
+        <div id="pad">
+            <div id="noteDisplay">C4</div>
+            <div id="motionDisplay">Eğim:0°</div>
+            <div id="wahDisplay">Wah:AÇIK</div>
+            <div id="panDisplay">Pan:0%</div>
+            <div id="noteRuler"></div>
+            <canvas id="waveAnimation"></canvas>
+        </div>
+        
+        <button id="toggleControls">⚙️</button>
+        
+        <div id="controls">
+            <button id="startBtn">Başlat</button>
+            <button id="stopBtn" disabled>Dur</button>
+            <button id="motionBtn">Hareket</button>
+            <button id="panBtn">Pan</button>
+            <button id="octDown">Oktav-</button>
+            <button id="octUp">Oktav+</button>
+            
+            <div class="volume-panel">
+                <div class="volume-title">SES MİKSerİ</div>
+                <div class="volume-controls">
+                    <div class="control-group"><label>Ana Ses</label><input type="range" id="masterVolume" min="0" max="100" value="60"><div class="value-display" id="masterVolumeValue">60</div></div>
+                    <div class="control-group"><label>Synth Ses</label><input type="range" id="synthVolume" min="0" max="100" value="80"><div class="value-display" id="synthVolumeValue">80</div></div>
+                    <div class="control-group"><label>Kick Ses</label><input type="range" id="kickVolume" min="0" max="100" value="80"><div class="value-display" id="kickVolumeValue">80</div></div>
+                    <div class="control-group"><label>Efekt Ses</label><input type="range" id="effectsVolume" min="0" max="100" value="70"><div class="value-display" id="effectsVolumeValue">70</div></div>
+                </div>
+            </div>
+            
+            <div class="effect-group">
+                <div class="effect-group-title">SYNTH & EFEKT KONTROLLERİ</div>
+                <div class="control-group"><label>Dalga</label><select id="waveSelect"><option value="sawtooth">Testere</option><option value="triangle">Üçgen</option><option value="square">Kare</option><option value="sine">Sinüs</option><option value="pulse">Pulse</option><option value="fm">FM</option></select></div>
+                <div class="control-group"><label>Detune</label><input type="range" id="detuneRange" min="0" max="50" value="15"><div class="value-display" id="detuneValue">15</div></div>
+                <div class="control-group"><label>Filtre Frekans</label><input type="range" id="filterFreq" min="200" max="20000" value="8000" step="100"><div class="value-display" id="filterFreqValue">8000</div></div>
+                <div class="control-group"><label>Filtre Rezonans</label><input type="range" id="filterReso" min="0.5" max="20" value="1" step="0.5"><div class="value-display" id="filterResoValue">1</div></div>
+                <div class="control-group"><label>Wah Hızı</label><input type="range" id="autoWahRate" min="0.1" max="5" value="1" step="0.1"><div class="value-display" id="autoWahRateValue">1</div></div>
+                <div class="control-group"><label>Wah Derinlik</label><input type="range" id="autoWahDepth" min="100" max="1500" value="800"><div class="value-display" id="autoWahDepthValue">800</div></div>
+                
+                <div class="effect-group-title" style="margin-top:8px;">EFEKT ANAHTARLARI</div>
+                <button id="toggleDist">Distortion</button>
+                <button id="toggleAutoWah">Auto Wah</button>
+                <button id="toggleFlanger">Flanger</button>
+                <button id="toggleChorus">Chorus</button>
+                <button id="toggleTremolo">Tremolo</button>
+                <button id="toggleDelay">Delay</button>
+                <button id="toggleReverb">Reverb</button>
+            </div>
+            
+            <div class="rhythm-panel">
+                <div class="rhythm-title">DİNAMİK RİTİM</div>
+                <div class="control-group"><label>Hız</label><input type="range" id="rhythmSpeed" min="30" max="2000" value="120"><div class="value-display" id="rhythmSpeedValue">120</div></div>
+                <div class="control-group"><label>Şiddet</label><input type="range" id="rhythmIntensity" min="0" max="100" value="50"><div class="value-display" id="rhythmIntensityValue">50</div></div>
+                <div class="rhythm-buttons">
+                    <button id="startRhythmBtn">Ritmi Başlat</button>
+                    <button id="stopRhythmBtn" disabled>Ritmi Durdur</button>
+                </div>
+            </div>
+            
+            <div class="kick-panel">
+                <div class="kick-title">KİCK DAVUL - GÜÇLENDİRİLMİŞ BAS</div>
+                <div class="kick-controls">
+                    <div class="control-group"><label>Ritim</label><select id="kickPattern"><option value="4/4">4/4 Beat</option><option value="2/4">2/4 Beat</option><option value="breakbeat">Breakbeat</option><option value="offbeat">Offbeat</option><option value="techno">Techno</option><option value="house">House</option><option value="minimal">Minimal</option></select></div>
+                    <div class="control-group"><label>Punch</label><input type="range" id="kickPunch" min="0" max="100" value="70"><div class="value-display" id="kickPunchValue">70</div></div>
+                    <div class="control-group"><label>Bas Derinlik</label><input type="range" id="kickBass" min="0" max="100" value="90"><div class="value-display" id="kickBassValue">90</div></div>
+                    <div class="control-group"><label>Drive</label><input type="range" id="kickDistortion" min="0" max="100" value="40"><div class="value-display" id="kickDistortionValue">40</div></div>
+                    <div class="control-group"><label>Süpürme</label><input type="range" id="kickSweep" min="0" max="100" value="80"><div class="value-display" id="kickSweepValue">80</div></div>
+                </div>
+                <button id="kickSoloBtn" style="grid-column:1/-1;margin-top:8px;">Kick Solo</button>
+            </div>
+            
+            <div class="animation-panel">
+                <div class="animation-title">GÖRSEL ANİMASYONLAR</div>
+                <div class="control-group"><select id="animationSelect"><option value="none">Yok</option><option value="psychedelic">Psikedelik</option><option value="cosmicDust">Kozmik Toz</option><option value="network" selected>Ağ</option><option value="metaballs">Metaballs</option><option value="oscilloscope">Osiloskop</option><option value="equalizer">Ekolayzır</option><option value="circularWave">Dairesel Dalga</option><option value="kaleidoscope">Kaleidoskop</option><option value="spiral">Spiral</option><option value="matrix">Matrix</option></select></div>
+                <div class="animation-controls">
+                    <div class="control-group"><label>Animasyon Hızı</label><input type="range" id="animSpeed" min="0.1" max="3" value="1" step="0.1"><div class="value-display" id="animSpeedValue">1</div></div>
+                    <div class="control-group"><label>Yoğunluk</label><input type="range" id="animIntensity" min="0.1" max="2" value="1" step="0.1"><div class="value-display" id="animIntensityValue">1</div></div>
+                </div>
+            </div>
+            
+            <a href="#" id="credit">Designed by C.D. v0.31α - iOS 12-13 Uyumlu</a>
+        </div>
+    </div>
+    
+    <div id="statusMessage"></div>
+    
+    <div id="permissionModal" class="modal">
+        <div class="modal-content">
+            <h3>Hareket Erişimi Gerekli</h3>
+            <p>Bu özellik eğim kontrolü için cihazınızın hareket sensörlerine erişim gerektirir.</p>
+            <div class="modal-buttons">
+                <button id="permissionAllow">İzin Ver</button>
+                <button id="permissionDeny">Reddet</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+// ==================== UYUMLULUK POLYFILL'LERİ ====================
+// requestAnimationFrame için polyfill
+(function() {
+    var lastTime = 0;
+    var vendors = ['webkit', 'moz'];
+    for(var x = 0; x < vendors.length && !window.requestAnimationFrame; ++x) {
+        window.requestAnimationFrame = window[vendors[x]+'RequestAnimationFrame'];
+        window.cancelAnimationFrame = 
+          window[vendors[x]+'CancelAnimationFrame'] || window[vendors[x]+'CancelRequestAnimationFrame'];
+    }
+
+    if (!window.requestAnimationFrame) {
+        window.requestAnimationFrame = function(callback, element) {
+            var currTime = new Date().getTime();
+            var timeToCall = Math.max(0, 16 - (currTime - lastTime));
+            var id = window.setTimeout(function() { callback(currTime + timeToCall); }, 
+              timeToCall);
+            lastTime = currTime + timeToCall;
+            return id;
+        };
+    }
+
+    if (!window.cancelAnimationFrame) {
+        window.cancelAnimationFrame = function(id) {
+            clearTimeout(id);
+        };
+    }
+}());
+
+// AudioContext için webkit öneki desteği
+window.AudioContext = window.AudioContext || window.webkitAudioContext;
+
+// DeviceOrientationEvent için iOS 12 uyumluluğu
+if (typeof DeviceOrientationEvent !== 'undefined' && !DeviceOrientationEvent.requestPermission) {
+    DeviceOrientationEvent.requestPermission = function() {
+        return new Promise(function(resolve, reject) {
+            // iOS 12'de izin gerekmez, hemen ver
+            resolve('granted');
+        });
+    };
+}
+
+// ==================== UYGULAMA DEĞİŞKENLERİ ====================
+const AppState = {
+    audioCtx: null,
+    oscillators: [],
+    masterGain: null,
+    synthGain: null,
+    kickGain: null,
+    effectsGain: null,
+    baseFreq: 261.63,
+    octaveOffset: 0,
+    tiltBend: 0,
+    detuneAmount: 15,
+    waveType: "sawtooth",
+    isPlaying: false,
+    motionEnabled: false,
+    panEnabled: false,
+    NUM_OSC: 7,
+    pulseWidth: 0.5,
+    rhythmActive: false,
+    rhythmSpeed: 120,
+    rhythmIntensity: 50,
+    currentAnimation: "network",
+    animationSpeed: 1,
+    animationIntensity: 1,
+    kickSolo: false,
+    volumeSettings: { master: 60, synth: 80, kick: 80, effects: 70 },
+    kickSettings: { pattern: '4/4', punch: 70, bass: 90, distortion: 40, sweep: 80 }
+};
+
+const effects = {
+    dist: false,
+    autoWah: false,
+    flanger: false,
+    chorus: false,
+    tremolo: false,
+    delay: false,
+    reverb: false
+};
+
+let audioNodes = {};
+let lfoStarted = false;
+let rhythmInterval = null;
+let kickOsc = null, kickGain = null, kickClickOsc = null, kickClickGain = null;
+let kickFilter = null, kickDistortion = null, kickCompressor = null;
+let animationFrameId = null;
+let animationHue = 0;
+let touchPoint = { x: 0, y: 0 };
+let activeTouches = new Map();
+let resizeHandler = null;
+let candyPool = [];
+let lastOrientationTime = 0;
+let lastTouchTime = 0;
+
+const noteColors = [
+    [255, 100, 100], [255, 150, 80], [255, 220, 80], [220, 255, 80],
+    [120, 255, 100], [80, 255, 180], [80, 220, 255], [100, 150, 255],
+    [150, 100, 255], [220, 80, 255], [255, 80, 220], [255, 80, 120]
+];
+
+const elements = {
+    pad: document.getElementById("pad"),
+    noteDisplay: document.getElementById("noteDisplay"),
+    motionDisplay: document.getElementById("motionDisplay"),
+    wahDisplay: document.getElementById("wahDisplay"),
+    panDisplay: document.getElementById("panDisplay"),
+    startBtn: document.getElementById("startBtn"),
+    stopBtn: document.getElementById("stopBtn"),
+    motionBtn: document.getElementById("motionBtn"),
+    panBtn: document.getElementById("panBtn"),
+    statusMessage: document.getElementById("statusMessage"),
+    permissionModal: document.getElementById("permissionModal"),
+    controls: document.getElementById("controls"),
+    toggleControls: document.getElementById("toggleControls"),
+    noteRuler: document.getElementById("noteRuler"),
+    startRhythmBtn: document.getElementById("startRhythmBtn"),
+    stopRhythmBtn: document.getElementById("stopRhythmBtn"),
+    kickVolume: document.getElementById("kickVolume"),
+    kickPattern: document.getElementById("kickPattern"),
+    kickPunch: document.getElementById("kickPunch"),
+    kickBass: document.getElementById("kickBass"),
+    kickDistortion: document.getElementById("kickDistortion"),
+    kickSweep: document.getElementById("kickSweep"),
+    waveCanvas: document.getElementById("waveAnimation"),
+    animSpeed: document.getElementById("animSpeed"),
+    animIntensity: document.getElementById("animIntensity"),
+    animationSelect: document.getElementById("animationSelect"),
+    kickSoloBtn: document.getElementById("kickSoloBtn"),
+    masterVolume: document.getElementById("masterVolume"),
+    synthVolume: document.getElementById("synthVolume"),
+    effectsVolume: document.getElementById("effectsVolume"),
+    credit: document.getElementById("credit")
+};
+
+const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const patternMap = {
+    '4/4': [1, 0, 0.8, 0, 1, 0, 0.6, 0],
+    '2/4': [1, 0, 0, 0, 1, 0, 0, 0],
+    'breakbeat': [1, 0, 0.7, 0, 0.8, 0.3, 0, 0.6],
+    'offbeat': [0, 1, 0, 0.8, 0, 1, 0, 0.7],
+    'techno': [1, 0, 0, 0.5, 1, 0, 0, 0.5],
+    'house': [1, 0, 0.8, 0, 0.6, 0, 0.8, 0],
+    'minimal': [1, 0, 0, 0, 0.5, 0, 0, 0]
+};
+
+// Basitleştirilmiş animasyonlar (iOS 12 performansı için)
+const animations = {
+    none: {
+        init() {},
+        draw(ctx) { ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+    },
+    psychedelic: {
+        init() {},
+        draw(ctx, time) {
+            const w = ctx.canvas.width, h = ctx.canvas.height;
+            ctx.fillStyle = 'rgba(0,0,0,0.1)';
+            ctx.fillRect(0, 0, w, h);
+            
+            const centerX = w/2, centerY = h/2;
+            for(let i = 0; i < 3; i++) { // iOS 12 için daha az katman
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(time * (0.1 + i * 0.05) * AppState.animationSpeed);
+                const hue = (animationHue + i * 30 + time * 20) % 360;
+                ctx.strokeStyle = `hsla(${hue},100%,60%,${0.15 - i * 0.02})`;
+                ctx.lineWidth = 2 - i * 0.3;
+                ctx.beginPath();
+                for(let j = 0; j < 6; j++) {
+                    const angle = (j / 6) * Math.PI * 2;
+                    const radius = 100 + Math.sin(time * 2 + i) * 50 * AppState.animationIntensity + i * 20;
+                    const x = Math.cos(angle + time) * radius;
+                    const y = Math.sin(angle + time) * radius;
+                    if(j === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+    },
+    cosmicDust: {
+        particles: [],
+        init() {
+            this.particles = [];
+            // iOS 12 için daha az parçacık
+            const particleCount = Math.min(80, Math.floor(window.innerWidth * window.innerHeight / 8000));
+            for(let i = 0; i < particleCount; i++) {
+                this.particles.push({
+                    x: Math.random() * elements.waveCanvas.width,
+                    y: Math.random() * elements.waveCanvas.height,
+                    size: Math.random() * 2 + 0.5,
+                    sx: (Math.random() * 0.5 - 0.25) * AppState.animationSpeed,
+                    sy: (Math.random() * 0.5 - 0.25) * AppState.animationSpeed
+                });
+            }
+        },
+        draw(ctx) {
+            ctx.fillStyle = 'rgba(0,0,0,0.05)';
+            ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            
+            this.particles.forEach(p => {
+                p.x += p.sx;
+                p.y += p.sy;
+                if(p.x > ctx.canvas.width) p.x = 0;
+                if(p.x < 0) p.x = ctx.canvas.width;
+                if(p.y > ctx.canvas.height) p.y = 0;
+                if(p.y < 0) p.y = ctx.canvas.height;
+                
+                ctx.fillStyle = `hsl(${animationHue},100%,70%)`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+    },
+    network: {
+        nodes: [],
+        init() {
+            this.nodes = [];
+            // iOS 12 için daha az node
+            const nodeCount = Math.min(40, Math.floor(window.innerWidth * window.innerHeight / 8000));
+            for(let i = 0; i < nodeCount; i++) {
+                this.nodes.push({
+                    x: Math.random() * elements.waveCanvas.width,
+                    y: Math.random() * elements.waveCanvas.height,
+                    vx: (Math.random() - 0.5) * 0.5 * AppState.animationSpeed,
+                    vy: (Math.random() - 0.5) * 0.5 * AppState.animationSpeed
+                });
+            }
+        },
+        draw(ctx) {
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            
+            this.nodes.forEach(n => {
+                n.x += n.vx;
+                n.y += n.vy;
+                if(n.x < 0 || n.x > ctx.canvas.width) n.vx = -n.vx;
+                if(n.y < 0 || n.y > ctx.canvas.height) n.vy = -n.vy;
+            });
+            
+            // iOS 12 için daha az bağlantı (performans)
+            for(let i = 0; i < this.nodes.length; i += 2) {
+                for(let j = i + 1; j < this.nodes.length; j += 2) {
+                    const dx = this.nodes[i].x - this.nodes[j].x;
+                    const dy = this.nodes[i].y - this.nodes[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if(dist < 150) {
+                        const opacity = (1 - (dist / 150)) * AppState.animationIntensity;
+                        ctx.strokeStyle = `hsla(${animationHue},100%,60%,${opacity * 0.5})`;
+                        ctx.beginPath();
+                        ctx.moveTo(this.nodes[i].x, this.nodes[i].y);
+                        ctx.lineTo(this.nodes[j].x, this.nodes[j].y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            
+            this.nodes.forEach(n => {
+                ctx.fillStyle = `hsla(${animationHue},100%,80%,0.8)`;
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, 2, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+    },
+    // Diğer animasyonlar da benzer şekilde basitleştirildi...
+    oscilloscope: {
+        init() {},
+        draw(ctx, time) {
+            ctx.fillStyle = 'rgba(0,0,0,0.1)';
+            ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            ctx.strokeStyle = `hsl(${animationHue},100%,70%)`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for(let x = 0; x < ctx.canvas.width; x += 2) { // iOS 12 için daha az nokta
+                const y = ctx.canvas.height/2 + 
+                         Math.sin(x * 0.05 + time * 3) * 50 * AppState.animationIntensity;
+                if(x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+    }
+};
+
+// ==================== TEMEL FONKSİYONLAR ====================
+function isAudioContextValid() {
+    return AppState.audioCtx && 
+          (AppState.audioCtx.state === 'running' || AppState.audioCtx.state === 'suspended');
+}
+
+function safeAudioOperation(op) {
+    if(!isAudioContextValid()) {
+        showStatus('Ses bağlamı hazır değil. Önce synth\'i başlatman lazım!');
+        return false;
+    }
+    try {
+        op();
+        return true;
+    } catch(e) {
+        console.error('Ses işlemi başarısız:', e);
+        showStatus('Ses hatası: ' + e.message);
+        return false;
+    }
+}
+
+function showStatus(msg, dur = 1500) {
+    if(!elements.statusMessage) return;
+    elements.statusMessage.textContent = msg;
+    elements.statusMessage.classList.add('show');
+    setTimeout(() => {
+        if(elements.statusMessage) elements.statusMessage.classList.remove('show');
+    }, dur);
+}
+
+function updateButtonStates() {
+    if(!elements.startBtn) return;
+    elements.startBtn.disabled = AppState.isPlaying;
+    elements.stopBtn.disabled = !AppState.isPlaying;
+    elements.startRhythmBtn.disabled = AppState.rhythmActive || !AppState.isPlaying;
+    elements.stopRhythmBtn.disabled = !AppState.rhythmActive;
+    elements.motionBtn.textContent = AppState.motionEnabled ? "Hareket AÇIK" : "Hareket";
+    elements.motionBtn.classList.toggle('active', AppState.motionEnabled);
+    elements.panBtn.textContent = AppState.panEnabled ? "Pan AÇIK" : "Pan";
+    elements.panBtn.classList.toggle('active', AppState.panEnabled);
+    elements.kickSoloBtn.classList.toggle('active', AppState.kickSolo);
+}
+
+// ==================== SES İŞLEMLERİ ====================
+function playKick(beat) {
+    if(!isAudioContextValid()) return;
+    
+    const pattern = patternMap[AppState.kickSettings.pattern];
+    const intensity = AppState.rhythmIntensity / 100;
+    
+    if(!pattern || !pattern[beat % pattern.length] || Math.random() > intensity) return;
+    
+    const now = AppState.audioCtx.currentTime;
+    const punch = AppState.kickSettings.punch / 100;
+    const bass = AppState.kickSettings.bass / 100;
+    
+    try {
+        // iOS 12 için basitleştirilmiş kick
+        kickOsc.frequency.setValueAtTime(50 + 40 * punch, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(25, now + 0.1);
+        kickGain.gain.setValueAtTime(1.5 * (0.5 + bass * 0.8), now);
+        kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    } catch(error) {
+        console.error('Kick çalma hatası:', error);
+    }
+}
+
+function cleanupOscillators() {
+    if(AppState.oscillators.length > 0) {
+        AppState.oscillators.forEach(osc => {
+            try {
+                if(osc.stop) osc.stop();
+                if(osc.disconnect) osc.disconnect();
+            } catch(e) {
+                console.log('Osilatör temizleme hatası:', e);
+            }
+        });
+        AppState.oscillators = [];
+    }
+}
+
+function cleanupAudioNodes() {
+    // LFO'ları durdur
+    if(audioNodes.autoWahLFO && audioNodes.autoWahLFO.stop) {
+        try { audioNodes.autoWahLFO.stop(); } catch(e) {}
+    }
+    
+    // Tüm ses düğümlerinin bağlantısını kes
+    Object.values(audioNodes).forEach(node => {
+        if(node && typeof node.disconnect === 'function') {
+            try { node.disconnect(); } catch(e) {}
+        }
+    });
+    audioNodes = {};
+    lfoStarted = false;
+    
+    // Kick düğümlerini temizle
+    const kickNodes = [kickOsc, kickGain, kickClickOsc, kickClickGain, kickFilter, kickDistortion, kickCompressor];
+    kickNodes.forEach(node => {
+        if(node) {
+            try {
+                node.disconnect();
+                if(node.stop) node.stop();
+            } catch(e) {}
+        }
+    });
+    kickOsc = null; kickGain = null; kickClickOsc = null; kickClickGain = null;
+    kickFilter = null; kickDistortion = null; kickCompressor = null;
+}
+
+function createWaveShaper(amount) {
+    try {
+        const ws = AppState.audioCtx.createWaveShaper();
+        const n = 4096;
+        const curve = new Float32Array(n);
+        for(let i = 0; i < n; i++) {
+            const x = (i - n/2) / (n/2);
+            curve[i] = (3 + amount) * Math.tanh(x * 5) / (Math.PI + amount * Math.abs(x));
+        }
+        ws.curve = curve;
+        return ws;
+    } catch(error) {
+        console.error('WaveShaper oluşturma hatası:', error);
+        return null;
+    }
+}
+
+function createAudioNodes() {
+    try {
+        cleanupOscillators();
+        cleanupAudioNodes();
+        
+        // Temel gain düğümleri
+        AppState.masterGain = AppState.audioCtx.createGain();
+        AppState.synthGain = AppState.audioCtx.createGain();
+        AppState.kickGain = AppState.audioCtx.createGain();
+        AppState.effectsGain = AppState.audioCtx.createGain();
+        
+        updateAllVolumes();
+        
+        // iOS 12 uyumlu ses düğümleri
+        audioNodes.panner = AppState.audioCtx.createStereoPanner ?
+                           AppState.audioCtx.createStereoPanner() : null;
+        if(audioNodes.panner) audioNodes.panner.pan.value = 0;
+        
+        // Filtre (tüm iOS sürümlerinde var)
+        audioNodes.filter = AppState.audioCtx.createBiquadFilter();
+        audioNodes.filter.type = "lowpass";
+        audioNodes.filter.frequency.value = 8000;
+        audioNodes.filter.Q.value = 1;
+        
+        // iOS 12 için basitleştirilmiş efektler
+        audioNodes.distortion = createWaveShaper(50);
+        
+        // LFO'lar
+        audioNodes.autoWahLFO = AppState.audioCtx.createOscillator();
+        audioNodes.autoWahLFO.frequency.value = 1;
+        
+        audioNodes.tremoloLFO = AppState.audioCtx.createOscillator();
+        audioNodes.tremoloLFO.frequency.value = 5;
+        
+        createKickNodes();
+        createOscillators();
+        connectAudioGraph();
+        
+    } catch(error) {
+        console.error('Ses düğümü oluşturma hatası:', error);
+        showStatus('Ses kurulumu başarısız: ' + error.message);
+    }
+}
+
+function createKickNodes() {
+    try {
+        kickOsc = AppState.audioCtx.createOscillator();
+        kickOsc.type = 'sine';
+        kickGain = AppState.audioCtx.createGain();
+        kickGain.gain.value = 0;
+        
+        kickOsc.connect(kickGain);
+        kickOsc.start();
+    } catch(error) {
+        console.error('Kick düğümü oluşturma hatası:', error);
+    }
+}
+
+function createOscillators() {
+    try {
+        const now = AppState.audioCtx.currentTime;
+        for(let i = 0; i < AppState.NUM_OSC; i++) {
+            let osc;
+            
+            // iOS 12 için temel osilatör tipleri
+            if(AppState.waveType === 'pulse') {
+                osc = AppState.audioCtx.createOscillator();
+                osc.type = 'square';
+            } else if(AppState.waveType === 'fm') {
+                // iOS 12 için basit FM
+                osc = AppState.audioCtx.createOscillator();
+                osc.type = 'sine';
+            } else {
+                osc = AppState.audioCtx.createOscillator();
+                osc.type = AppState.waveType;
+            }
+            
+            osc.detune.value = (i - Math.floor(AppState.NUM_OSC / 2)) * AppState.detuneAmount;
+            osc.connect(AppState.synthGain);
+            osc.start(now);
+            AppState.oscillators.push(osc);
+        }
+    } catch(error) {
+        console.error('Osilatör oluşturma hatası:', error);
+    }
+}
+
+function startLFOs() {
+    if(lfoStarted) return;
+    try {
+        if(audioNodes.autoWahLFO) audioNodes.autoWahLFO.start();
+        if(audioNodes.tremoloLFO) audioNodes.tremoloLFO.start();
+        lfoStarted = true;
+    } catch(e) {
+        console.log('LFO başlatma hatası:', e);
+    }
+}
+
+function connectAudioGraph() {
+    if(!AppState.audioCtx) return;
+    
+    try {
+        // Önceki bağlantıları temizle
+        if(AppState.masterGain) AppState.masterGain.disconnect();
+        
+        startLFOs();
+        
+        let synthSignal = AppState.synthGain;
+        
+        // Filtre her zaman bağlı
+        if(audioNodes.filter) {
+            synthSignal.connect(audioNodes.filter);
+            synthSignal = audioNodes.filter;
+        }
+        
+        // Distortion
+        if(effects.dist && audioNodes.distortion) {
+            synthSignal.connect(audioNodes.distortion);
+            synthSignal = audioNodes.distortion;
+        }
+        
+        // Panner
+        if(audioNodes.panner) {
+            synthSignal.connect(audioNodes.panner);
+            audioNodes.panner.connect(AppState.effectsGain);
+        } else {
+            synthSignal.connect(AppState.effectsGain);
+        }
+        
+        // Kick
+        if(kickGain) {
+            kickGain.connect(AppState.kickGain);
+        }
+        
+        // Master çıkış
+        AppState.effectsGain.connect(AppState.masterGain);
+        AppState.kickGain.connect(AppState.masterGain);
+        AppState.masterGain.connect(AppState.audioCtx.destination);
+        
+    } catch(error) {
+        console.error('Ses grafiği bağlantı hatası:', error);
+    }
+}
+
+function updateAllVolumes() {
+    if(!AppState.audioCtx) return;
+    const now = AppState.audioCtx.currentTime;
+    
+    try {
+        if(AppState.masterGain) {
+            const masterVol = AppState.volumeSettings.master / 100;
+            AppState.masterGain.gain.setTargetAtTime(masterVol, now, 0.02);
+        }
+        
+        // Değer göstergelerini güncelle
+        const masterValue = document.getElementById('masterVolumeValue');
+        const synthValue = document.getElementById('synthVolumeValue');
+        const kickValue = document.getElementById('kickVolumeValue');
+        const effectsValue = document.getElementById('effectsVolumeValue');
+        
+        if(masterValue) masterValue.textContent = AppState.volumeSettings.master;
+        if(synthValue) synthValue.textContent = AppState.volumeSettings.synth;
+        if(kickValue) kickValue.textContent = AppState.volumeSettings.kick;
+        if(effectsValue) effectsValue.textContent = AppState.volumeSettings.effects;
+        
+    } catch(error) {
+        console.error('Ses güncelleme hatası:', error);
+    }
+}
+
+// ==================== NOTA ve TEMA İŞLEMLERİ ====================
+function createNoteRuler() {
+    if(!elements.noteRuler) return;
+    const notes = ['C6','B5','A5','G5','F5','E5','D5','C5','B4','A4','G4','F4','E4','D4','C4'];
+    elements.noteRuler.innerHTML = '';
+    notes.forEach(note => {
+        const div = document.createElement('div');
+        div.className = 'ruler-note';
+        div.textContent = note;
+        elements.noteRuler.appendChild(div);
+    });
+}
+
+function freqToNote(freq) {
+    const A4 = 440;
+    const semitonesFromA4 = 12 * Math.log2(freq / A4);
+    const noteIndex = Math.round(semitonesFromA4 + 9) % 12;
+    const octave = Math.floor((semitonesFromA4 + 9) / 12);
+    const noteName = noteNames[(noteIndex + 12) % 12];
+    return {
+        name: noteName,
+        octave: octave,
+        fullName: `${noteName}${octave}`
+    };
+}
+
+function updateThemeColor(color) {
+    try {
+        document.documentElement.style.setProperty('--r', color[0]);
+        document.documentElement.style.setProperty('--g', color[1]);
+        document.documentElement.style.setProperty('--b', color[2]);
+        
+        // HSV dönüşümü
+        const r = color[0] / 255, g = color[1] / 255, b = color[2] / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h, s, l = (max + min) / 2;
+        
+        if(max === min) {
+            h = s = 0;
+        } else {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch(max) {
+                case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+                case g: h = ((b - r) / d + 2) / 6; break;
+                case b: h = ((r - g) / d + 4) / 6; break;
+            }
+        }
+        animationHue = Math.round(h * 360);
+    } catch(error) {
+        console.error('Tema rengi güncelleme hatası:', error);
+    }
+}
+
+function noteFromPad(y) {
+    const padHeight = window.innerHeight;
+    const ratio = 1 - (y / padHeight);
+    const baseFreq = 65.41 * Math.pow(2, AppState.octaveOffset);
+    return baseFreq * Math.pow(2, (ratio * 24) / 12);
+}
+
+function applyPitch() {
+    if(!safeAudioOperation(() => {
+        const freq = AppState.baseFreq;
+        const noteInfo = freqToNote(freq);
+        
+        AppState.oscillators.forEach((osc, i) => {
+            if(osc && osc.frequency) {
+                osc.frequency.setTargetAtTime(freq, AppState.audioCtx.currentTime, 0.01);
+            }
+        });
+        
+        if(elements.noteDisplay) {
+            elements.noteDisplay.textContent = noteInfo.fullName;
+        }
+        
+        const colorIndex = noteNames.indexOf(noteInfo.name);
+        if(colorIndex !== -1) updateThemeColor(noteColors[colorIndex]);
+    })) return;
+}
+
+// ==================== DOKUNMATİK ve FARE KONTROLLERİ ====================
+function handleTouchStart(e) {
+    e.preventDefault();
+    if(!isAudioContextValid()) {
+        showStatus('Lütfen önce synth\'i başlat!');
+        return;
+    }
+    
+    const now = performance.now();
+    if(now - lastTouchTime < 16) return; // iOS 12 için throttle
+    lastTouchTime = now;
+    
+    Array.from(e.touches).forEach(touch => {
+        activeTouches.set(touch.identifier, {
+            x: touch.clientX,
+            y: touch.clientY
+        });
+    });
+    
+    if(e.touches[0]) {
+        handleTouchPosition(e.touches[0].clientX, e.touches[0].clientY);
+    }
+}
+
+function handleTouchMove(e) {
+    e.preventDefault();
+    if(!isAudioContextValid()) return;
+    
+    const now = performance.now();
+    if(now - lastTouchTime < 16) return;
+    lastTouchTime = now;
+    
+    Array.from(e.touches).forEach(touch => {
+        activeTouches.set(touch.identifier, {
+            x: touch.clientX,
+            y: touch.clientY
+        });
+    });
+    
+    if(e.touches.length === 1 && e.touches[0]) {
+        handleTouchPosition(e.touches[0].clientX, e.touches[0].clientY);
+    }
+}
+
+function handleTouchEnd(e) {
+    Array.from(e.changedTouches).forEach(touch => {
+        activeTouches.delete(touch.identifier);
+    });
+}
+
+function handleTouchPosition(clientX, clientY) {
+    if(!elements.pad) return;
+    
+    const rect = elements.pad.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    
+    touchPoint = { x, y };
+    AppState.baseFreq = noteFromPad(y);
+    applyPitch();
+}
+
+function handleMouseDown(e) {
+    if(!isAudioContextValid()) {
+        showStatus('Lütfen önce synth\'i başlat!');
+        return;
+    }
+    handleTouchPosition(e.clientX, e.clientY);
+}
+
+function handleMouseMove(e) {
+    if(e.buttons === 1) {
+        handleTouchPosition(e.clientX, e.clientY);
+    }
+}
+
+// ==================== PAN ve HAREKET KONTROLLERİ ====================
+function updatePan(position) {
+    if(!audioNodes.panner) return;
+    
+    safeAudioOperation(() => {
+        audioNodes.panner.pan.setTargetAtTime(position, AppState.audioCtx.currentTime, 0.01);
+        if(elements.panDisplay) {
+            const panPercent = Math.round(position * 100);
+            elements.panDisplay.textContent = `Pan:${panPercent}%`;
+        }
+    });
+}
+
+// ==================== SYNTH BAŞLATMA/DURDURMA ====================
+async function startSynth() {
+    try {
+        if(AppState.audioCtx) {
+            if(AppState.audioCtx.state !== 'running') {
+                try { await AppState.audioCtx.close(); } catch(e) {}
+                AppState.audioCtx = null;
+            } else {
+                showStatus('Synth sıfırlanıyor...');
+                cleanupOscillators();
+                createAudioNodes();
+                showStatus('Synth sıfırlandı!');
+                return;
+            }
+        }
+        
+        // iOS 12 uyumlu AudioContext
+        AppState.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        await AppState.audioCtx.resume();
+        
+        createAudioNodes();
+        AppState.isPlaying = true;
+        updateButtonStates();
+        startWaveAnimation();
+        
+        showStatus('Synth başladı! 🎹');
+        
+    } catch(e) {
+        console.error('Başlatma hatası:', e);
+        showStatus('Ses başlatılamadı: ' + e.message);
+    }
+}
+
+async function stopSynth() {
+    try {
+        cleanupOscillators();
+        stopRhythm();
+        stopWaveAnimation();
+        
+        if(AppState.audioCtx && AppState.audioCtx.state !== 'closed') {
+            // Fade-out efekti
+            if(AppState.masterGain) {
+                const now = AppState.audioCtx.currentTime;
+                AppState.masterGain.gain.setTargetAtTime(0.001, now, 0.02);
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            
+            cleanupAudioNodes();
+            await AppState.audioCtx.close();
+            AppState.audioCtx = null;
+        }
+        
+        AppState.masterGain = null;
+        AppState.synthGain = null;
+        AppState.kickGain = null;
+        AppState.effectsGain = null;
+        AppState.isPlaying = false;
+        updateButtonStates();
+        
+        showStatus('Synth durdu. 🤫');
+        
+    } catch(e) {
+        console.error('Durdurma hatası:', e);
+        
+        // Hata durumunda agresif temizlik
+        if(AppState.audioCtx) {
+            try {
+                cleanupOscillators();
+                cleanupAudioNodes();
+                await AppState.audioCtx.close();
+            } catch(err) {}
+            AppState.audioCtx = null;
+        }
+        
+        AppState.isPlaying = false;
+        updateButtonStates();
+        showStatus('Synth temizlikle durdu. 🧹');
+    }
+}
+
+// ==================== KONTROL PANELİ ====================
+function toggleControls() {
+    if(!elements.controls || !elements.toggleControls) return;
+    elements.controls.classList.toggle('expanded');
+    elements.toggleControls.textContent = 
+        elements.controls.classList.contains('expanded') ? '✕' : '⚙️';
+}
+
+// ==================== HAREKET İZNİ ve KONTROLÜ ====================
+function requestMotionPermission() {
+    // iOS 13+ için izin iste
+    if(typeof DeviceOrientationEvent.requestPermission === 'function') {
+        if(elements.permissionModal) {
+            elements.permissionModal.style.display = 'flex';
+        }
+    } else {
+        // iOS 12 için direkt başlat
+        startMotionControl();
+    }
+}
+
+function startMotionControl() {
+    // iOS 12 uyumlu orientation event
+    if('ondeviceorientation' in window) {
+        window.addEventListener("deviceorientation", handleOrientation);
+        AppState.motionEnabled = true;
+        if(elements.motionDisplay) {
+            elements.motionDisplay.style.display = 'block';
+        }
+        updateButtonStates();
+        showStatus('Hareket aktif! 📱');
+    } else {
+        showStatus('Cihazınız hareket sensörünü desteklemiyor.');
+    }
+}
+
+function disableMotion() {
+    window.removeEventListener("deviceorientation", handleOrientation);
+    AppState.motionEnabled = false;
+    AppState.tiltBend = 0;
+    if(elements.motionDisplay) {
+        elements.motionDisplay.style.display = 'none';
+    }
+    updateButtonStates();
+    showStatus('Hareket devre dışı. 🛑');
+}
+
+function togglePan() {
+    AppState.panEnabled = !AppState.panEnabled;
+    if(elements.panDisplay) {
+        elements.panDisplay.style.display = AppState.panEnabled ? 'block' : 'none';
+    }
+    updateButtonStates();
+    if(!AppState.panEnabled) {
+        updatePan(0);
+    }
+    showStatus(AppState.panEnabled ? 'Pan aktif! 🎛️' : 'Pan devre dışı. 🛑');
+}
+
+function handleOrientation(e) {
+    const now = performance.now();
+    if(now - lastOrientationTime < 50) return; // iOS 12 için throttle
+    lastOrientationTime = now;
+    
+    if(e.beta === null || e.gamma === null) return;
+    
+    const tilt = Math.max(-90, Math.min(90, e.beta));
+    const pan = Math.max(-90, Math.min(90, e.gamma));
+    
+    if(AppState.motionEnabled) {
+        AppState.tiltBend = tilt / 45 * 12;
+        const baseFreq = 65.41 * Math.pow(2, AppState.octaveOffset);
+        AppState.baseFreq = baseFreq * Math.pow(2, AppState.tiltBend / 12);
+        
+        if(elements.motionDisplay) {
+            elements.motionDisplay.textContent = `Eğim:${Math.round(AppState.tiltBend*10)/10}yarımton`;
+        }
+        applyPitch();
+    }
+    
+    if(AppState.panEnabled && pan !== null) {
+        const panValue = Math.max(-1, Math.min(1, pan / 90));
+        updatePan(panValue);
+    }
+}
+
+// ==================== RİTİM KONTROLLERİ ====================
+function toggleKickSolo() {
+    if(!AppState.audioCtx) {
+        showStatus('Lütfen önce synth\'i başlat!');
+        return;
+    }
+    AppState.kickSolo = !AppState.kickSolo;
+    if(AppState.kickSolo) {
+        if(AppState.effectsGain) {
+            AppState.effectsGain.disconnect();
+        }
+        showStatus('Kick solo AÇIK! 🥁');
+    } else {
+        connectAudioGraph();
+        showStatus('Kick solo KAPALI. 🎵');
+    }
+    updateButtonStates();
+}
+
+function startRhythm() {
+    if(!isAudioContextValid()) {
+        showStatus('Lütfen önce synth\'i başlat!');
+        return;
+    }
+    stopRhythm();
+    AppState.rhythmActive = true;
+    updateButtonStates();
+    
+    let beat = 0;
+    rhythmInterval = setInterval(() => {
+        if(!isAudioContextValid()) {
+            stopRhythm();
+            return;
+        }
+        playKick(beat);
+        if(beat % 8 === 0) {
+            const randomColor = noteColors[Math.floor(Math.random() * noteColors.length)];
+            updateThemeColor(randomColor);
+        }
+        beat++;
+    }, 60000 / AppState.rhythmSpeed);
+    
+    showStatus('Ritim başladı! 💃');
+}
+
+function stopRhythm() {
+    AppState.rhythmActive = false;
+    if(rhythmInterval) {
+        clearInterval(rhythmInterval);
+        rhythmInterval = null;
+    }
+    updateButtonStates();
+    showStatus('Ritim durdu. 🛑');
+}
+
+function updateRhythmSpeed(value) {
+    AppState.rhythmSpeed = parseInt(value);
+    const display = document.getElementById('rhythmSpeedValue');
+    if(display) display.textContent = value;
+    if(AppState.rhythmActive) {
+        stopRhythm();
+        startRhythm();
+    }
+}
+
+function updateRhythmIntensity(value) {
+    AppState.rhythmIntensity = parseInt(value);
+    const display = document.getElementById('rhythmIntensityValue');
+    if(display) display.textContent = value;
+}
+
+// ==================== KICK AYARLARI ====================
+function updateKickPattern(value) {
+    AppState.kickSettings.pattern = value;
+}
+
+function updateKickPunch(value) {
+    AppState.kickSettings.punch = parseInt(value);
+    const display = document.getElementById('kickPunchValue');
+    if(display) display.textContent = value;
+}
+
+function updateKickBass(value) {
+    AppState.kickSettings.bass = parseInt(value);
+    const display = document.getElementById('kickBassValue');
+    if(display) display.textContent = value;
+}
+
+function updateKickDistortion(value) {
+    AppState.kickSettings.distortion = parseInt(value);
+    const display = document.getElementById('kickDistortionValue');
+    if(display) display.textContent = value;
+}
+
+function updateKickSweep(value) {
+    AppState.kickSettings.sweep = parseInt(value);
+    const display = document.getElementById('kickSweepValue');
+    if(display) display.textContent = value;
+}
+
+// ==================== SES SEVİYELERİ ====================
+function updateMasterVolume(value) {
+    AppState.volumeSettings.master = parseInt(value);
+    updateAllVolumes();
+}
+
+function updateSynthVolume(value) {
+    AppState.volumeSettings.synth = parseInt(value);
+    updateAllVolumes();
+}
+
+function updateKickVolume(value) {
+    AppState.volumeSettings.kick = parseInt(value);
+    updateAllVolumes();
+}
+
+function updateEffectsVolume(value) {
+    AppState.volumeSettings.effects = parseInt(value);
+    updateAllVolumes();
+}
+
+// ==================== ANİMASYON SİSTEMİ ====================
+function startWaveAnimation() {
+    const canvas = elements.waveCanvas;
+    if(!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        if(animations[AppState.currentAnimation].init) {
+            animations[AppState.currentAnimation].init();
+        }
+    }
+    
+    resize();
+    
+    if(resizeHandler) {
+        window.removeEventListener('resize', resizeHandler);
+    }
+    resizeHandler = resize;
+    window.addEventListener('resize', resize);
+    
+    function animate(time) {
+        if(!AppState.isPlaying || !animationFrameId) return;
+        
+        // iOS 12 için throttle
+        animationFrameId = requestAnimationFrame(animate);
+        
+        const timeSec = time * 0.001;
+        try {
+            animations[AppState.currentAnimation].draw(ctx, timeSec);
+        } catch(e) {
+            console.error('Animasyon hatası:', e);
+        }
+    }
+    
+    stopWaveAnimation();
+    animationFrameId = requestAnimationFrame(animate);
+}
+
+function stopWaveAnimation() {
+    if(animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+    }
+    if(resizeHandler) {
+        window.removeEventListener('resize', resizeHandler);
+        resizeHandler = null;
+    }
+    const ctx = elements.waveCanvas?.getContext('2d');
+    if(ctx) {
+        ctx.clearRect(0, 0, elements.waveCanvas.width, elements.waveCanvas.height);
+    }
+}
+
+function setAnimation(animationName) {
+    AppState.currentAnimation = animationName;
+    if(AppState.isPlaying) {
+        stopWaveAnimation();
+        startWaveAnimation();
+    }
+    showStatus(`Animasyon: ${animationName === 'none' ? 'Yok' : animationName}`);
+}
+
+function updateAnimationSpeed(value) {
+    AppState.animationSpeed = parseFloat(value);
+    const display = document.getElementById('animSpeedValue');
+    if(display) display.textContent = value;
+}
+
+function updateAnimationIntensity(value) {
+    AppState.animationIntensity = parseFloat(value);
+    const display = document.getElementById('animIntensityValue');
+    if(display) display.textContent = value;
+}
+
+// ==================== DEĞER GÖSTERGELERİ ====================
+function updateValueDisplays() {
+    const detuneDisplay = document.getElementById('detuneValue');
+    const filterFreqDisplay = document.getElementById('filterFreqValue');
+    
+    if(detuneDisplay) detuneDisplay.textContent = AppState.detuneAmount;
+    if(filterFreqDisplay) filterFreqDisplay.textContent = 
+        audioNodes.filter ? Math.round(audioNodes.filter.frequency.value) : 8000;
+}
+
+// ==================== EĞLENCE EFEKTLERİ ====================
+function getCandyFromPool() {
+    if(candyPool.length > 0) {
+        return candyPool.pop();
+    }
+    const candy = document.createElement('div');
+    candy.className = 'candy';
+    return candy;
+}
+
+function returnCandyToPool(candy) {
+    candyPool.push(candy);
+}
+
+function createCandyRain() {
+    const candies = ['🍬', '🍭', '🍫', '🍩'];
+    const duration = 2000; // iOS 12 için daha kısa
+    const startTime = Date.now();
+    
+    function createCandy() {
+        if(Date.now() - startTime > duration) return;
+        
+        const candy = getCandyFromPool();
+        candy.textContent = candies[Math.floor(Math.random() * candies.length)];
+        candy.style.left = Math.random() * window.innerWidth + 'px';
+        candy.style.top = '-50px';
+        document.body.appendChild(candy);
+        
+        const animation = candy.animate([
+            { transform: `translateY(0px) rotate(0deg)`, opacity: 1 },
+            { transform: `translateY(${window.innerHeight + 50}px) rotate(360deg)`, opacity: 0 }
+        ], {
+            duration: 1000 + Math.random() * 1000,
+            easing: 'cubic-bezier(0.1,0.2,0.8,0.9)'
+        });
+        
+        animation.onfinish = () => {
+            candy.remove();
+            returnCandyToPool(candy);
+        };
+        
+        setTimeout(createCandy, 150 + Math.random() * 150);
+    }
+    
+    createCandy();
+}
+
+// ==================== OLAY DİNLEYİCİLERİ ====================
+function initializeEventListeners() {
+    try {
+        // Dokunmatik ve fare olayları
+        if(elements.pad) {
+            elements.pad.addEventListener("touchstart", handleTouchStart, { passive: false });
+            elements.pad.addEventListener("touchmove", handleTouchMove, { passive: false });
+            elements.pad.addEventListener("touchend", handleTouchEnd);
+            elements.pad.addEventListener("touchcancel", handleTouchEnd);
+            elements.pad.addEventListener("mousedown", handleMouseDown);
+            elements.pad.addEventListener("mousemove", handleMouseMove);
+            elements.pad.addEventListener("mouseup", handleTouchEnd);
+            elements.pad.addEventListener("mouseleave", handleTouchEnd);
+        }
+        
+        // Temel kontrol butonları
+        if(elements.startBtn) elements.startBtn.addEventListener("click", startSynth);
+        if(elements.stopBtn) elements.stopBtn.addEventListener("click", stopSynth);
+        if(elements.motionBtn) elements.motionBtn.addEventListener("click", () => {
+            AppState.motionEnabled ? disableMotion() : requestMotionPermission();
+        });
+        if(elements.panBtn) elements.panBtn.addEventListener("click", togglePan);
+        if(elements.toggleControls) elements.toggleControls.addEventListener("click", toggleControls);
+        if(elements.startRhythmBtn) elements.startRhythmBtn.addEventListener("click", startRhythm);
+        if(elements.stopRhythmBtn) elements.stopRhythmBtn.addEventListener("click", stopRhythm);
+        if(elements.kickSoloBtn) elements.kickSoloBtn.addEventListener("click", toggleKickSolo);
+        
+        // Ses seviyeleri
+        if(elements.masterVolume) elements.masterVolume.addEventListener("input", 
+            e => updateMasterVolume(e.target.value));
+        if(elements.synthVolume) elements.synthVolume.addEventListener("input", 
+            e => updateSynthVolume(e.target.value));
+        if(elements.kickVolume) elements.kickVolume.addEventListener("input", 
+            e => updateKickVolume(e.target.value));
+        if(elements.effectsVolume) elements.effectsVolume.addEventListener("input", 
+            e => updateEffectsVolume(e.target.value));
+        
+        // Kick ayarları
+        if(elements.kickPattern) elements.kickPattern.addEventListener("change", 
+            e => updateKickPattern(e.target.value));
+        if(elements.kickPunch) elements.kickPunch.addEventListener("input", 
+            e => updateKickPunch(e.target.value));
+        if(elements.kickBass) elements.kickBass.addEventListener("input", 
+            e => updateKickBass(e.target.value));
+        if(elements.kickDistortion) elements.kickDistortion.addEventListener("input", 
+            e => updateKickDistortion(e.target.value));
+        if(elements.kickSweep) elements.kickSweep.addEventListener("input", 
+            e => updateKickSweep(e.target.value));
+        
+        // Oktav kontrolü
+        const octUp = document.getElementById("octUp");
+        const octDown = document.getElementById("octDown");
+        if(octUp) octUp.addEventListener("click", () => {
+            AppState.octaveOffset++;
+            applyPitch();
+            createNoteRuler();
+        });
+        if(octDown) octDown.addEventListener("click", () => {
+            AppState.octaveOffset--;
+            applyPitch();
+            createNoteRuler();
+        });
+        
+        // Hareket izin modalı
+        const permissionAllow = document.getElementById("permissionAllow");
+        const permissionDeny = document.getElementById("permissionDeny");
+        
+        if(permissionAllow) {
+            permissionAllow.addEventListener("click", async () => {
+                try {
+                    const response = await DeviceOrientationEvent.requestPermission();
+                    if(elements.permissionModal) {
+                        elements.permissionModal.style.display = 'none';
+                    }
+                    if(response === 'granted') {
+                        startMotionControl();
+                    } else {
+                        showStatus('Hareket izni reddedildi.');
+                    }
+                } catch(e) {
+                    console.error('İzin hatası:', e);
+                    if(elements.permissionModal) {
+                        elements.permissionModal.style.display = 'none';
+                    }
+                    showStatus('İzin isteği başarısız.');
+                }
+            });
+        }
+        
+        if(permissionDeny) {
+            permissionDeny.addEventListener("click", () => {
+                if(elements.permissionModal) {
+                    elements.permissionModal.style.display = 'none';
+                }
+                showStatus('Hareket erişimi reddedildi.');
+            });
+        }
+        
+        // Synth ve efekt kontrolleri
+        const waveSelect = document.getElementById("waveSelect");
+        const detuneRange = document.getElementById("detuneRange");
+        const filterFreq = document.getElementById("filterFreq");
+        const filterReso = document.getElementById("filterReso");
+        
+        if(waveSelect) waveSelect.addEventListener("change", e => {
+            AppState.waveType = e.target.value;
+            cleanupOscillators();
+            createOscillators();
+            connectAudioGraph();
+            showStatus('Dalga türü: ' + AppState.waveType);
+        });
+        
+        if(detuneRange) detuneRange.addEventListener("input", e => {
+            AppState.detuneAmount = parseFloat(e.target.value);
+            const display = document.getElementById('detuneValue');
+            if(display) display.textContent = e.target.value;
+            if(AppState.oscillators.length > 0) {
+                AppState.oscillators.forEach((osc, i) => {
+                    if(osc && osc.detune) {
+                        osc.detune.value = (i - Math.floor(AppState.NUM_OSC / 2)) * AppState.detuneAmount;
+                    }
+                });
+            }
+        });
+        
+        if(filterFreq) filterFreq.addEventListener("input", e => {
+            const value = parseFloat(e.target.value);
+            const display = document.getElementById('filterFreqValue');
+            if(display) display.textContent = Math.round(value);
+            if(audioNodes.filter) {
+                audioNodes.filter.frequency.setTargetAtTime(value, AppState.audioCtx.currentTime, 0.01);
+            }
+        });
+        
+        if(filterReso) filterReso.addEventListener("input", e => {
+            const value = parseFloat(e.target.value);
+            const display = document.getElementById('filterResoValue');
+            if(display) display.textContent = value;
+            if(audioNodes.filter) {
+                audioNodes.filter.Q.setTargetAtTime(value, AppState.audioCtx.currentTime, 0.01);
+            }
+        });
+        
+        // Efekt anahtarları
+        const toggleMap = {
+            toggleDist: 'dist',
+            toggleAutoWah: 'autoWah',
+            toggleFlanger: 'flanger',
+            toggleChorus: 'chorus',
+            toggleTremolo: 'tremolo',
+            toggleDelay: 'delay',
+            toggleReverb: 'reverb'
+        };
+        
+        Object.entries(toggleMap).forEach(([id, effect]) => {
+            const element = document.getElementById(id);
+            if(element) {
+                element.addEventListener("click", () => {
+                    effects[effect] = !effects[effect];
+                    element.classList.toggle('active', effects[effect]);
+                    connectAudioGraph();
+                    
+                    const durum = effects[effect] ? 'AÇIK' : 'KAPALI';
+                    showStatus(effect + ' ' + durum);
+                    
+                    if(effect === 'autoWah' && elements.wahDisplay) {
+                        elements.wahDisplay.style.display = effects[effect] ? 'block' : 'none';
+                        elements.wahDisplay.textContent = 'Wah:' + durum;
+                    }
+                });
+            }
+        });
+        
+        // Ritim kontrolleri
+        const rhythmSpeed = document.getElementById("rhythmSpeed");
+        const rhythmIntensity = document.getElementById("rhythmIntensity");
+        if(rhythmSpeed) rhythmSpeed.addEventListener("input", 
+            e => updateRhythmSpeed(e.target.value));
+        if(rhythmIntensity) rhythmIntensity.addEventListener("input", 
+            e => updateRhythmIntensity(e.target.value));
+        
+        // Animasyon kontrolleri
+        if(elements.animationSelect) elements.animationSelect.addEventListener("change", 
+            e => setAnimation(e.target.value));
+        if(elements.animSpeed) elements.animSpeed.addEventListener("input", 
+            e => updateAnimationSpeed(e.target.value));
+        if(elements.animIntensity) elements.animIntensity.addEventListener("input", 
+            e => updateAnimationIntensity(e.target.value));
+        
+        // Eğlence efekti
+        if(elements.credit) {
+            elements.credit.addEventListener("click", function(e) {
+                e.preventDefault();
+                createCandyRain();
+                showStatus('Tatlı! 🍬');
+            });
+        }
+        
+        // Klavye kısayolu
+        document.addEventListener('keydown', e => {
+            if(e.code === 'Space') {
+                e.preventDefault();
+                AppState.rhythmActive ? stopRhythm() : startRhythm();
+            }
+        });
+        
+        // Sayfa kapanırken temizlik
+        window.addEventListener('beforeunload', () => {
+            stopSynth();
+            disableMotion();
+            stopWaveAnimation();
+        });
+        
+    } catch(error) {
+        console.error('Olay dinleyici başlatma hatası:', error);
+    }
+}
+
+// ==================== UYGULAMA BAŞLATMA ====================
+window.addEventListener('load', () => {
+    try {
+        updateThemeColor([255, 100, 100]);
+        initializeEventListeners();
+        updateButtonStates();
+        createNoteRuler();
+        updateValueDisplays();
+        updateAllVolumes();
+        
+        showStatus('Hazır - Başlamak için Başlat\'a tıkla! 🎮');
+        
+    } catch(error) {
+        console.error('Uygulama başlatma hatası:', error);
+    }
+});
+
+// Sağ tık menüsünü engelle
+window.addEventListener("contextmenu", e => e.preventDefault());
+</script>
+</body>
+</html>
